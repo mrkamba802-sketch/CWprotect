@@ -1,0 +1,16 @@
+name: CWprotect
+version: 1.0.0
+main: com.clacyworld.cwprotect.CWProtect
+author: ClacyWorld
+description: Requires operators and privileged players to authenticate on every join.
+api-version: '1.21'
+
+commands:
+  cwpass:
+    description: Authenticate with the CWprotect password.
+    usage: /cwpass <password>
+
+permissions:
+  cwprotect.protect:
+    description: Require CWprotect password authentication on every join.
+    default: op
