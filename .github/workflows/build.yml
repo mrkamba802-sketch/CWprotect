@@ -12,12 +12,16 @@ permissions:
 
 jobs:
   build:
-    name: Build with Java ${{ matrix.java }}
+    name: Build with Java ${{ matrix.java }} / API ${{ matrix.api }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        java: [21, 25]
+        include:
+          - java: 21
+            api: "1.21.4-R0.1-SNAPSHOT"
+          - java: 25
+            api: "26.3-R0.1-SNAPSHOT"
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -28,7 +32,7 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
       - name: Compile and package
-        run: mvn --batch-mode --no-transfer-progress clean verify
+        run: mvn --batch-mode --no-transfer-progress clean verify -Dspigot-api.version=${{ matrix.api }}
       - name: Upload plugin JAR (Java 21 build only)
         if: matrix.java == 21 && success()
         uses: actions/upload-artifact@v4
