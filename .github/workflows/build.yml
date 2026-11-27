@@ -1,0 +1,39 @@
+name: Build CWprotect
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build with Java ${{ matrix.java }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [21, 25]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Compile and package
+        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Upload plugin JAR (Java 21 build only)
+        if: matrix.java == 21 && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CWprotect
+          path: target/CWprotect.jar
+          if-no-files-found: error
+          retention-days: 14
