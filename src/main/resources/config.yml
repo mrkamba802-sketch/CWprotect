@@ -1,0 +1,10 @@
+# Change the default password before using the plugin on a public server.
+# All entries in this list are accepted as valid passwords.
+passwords:
+  - '7S4-/zb%De0FeZ>/C?\\*'
+
+attempt-limit: 3
+ban-command: 'tempban %player% 48h &cпопытка взлома'
+ban-duration-hours: 48
+fallback-ban-reason: '&cпопытка взлома'
+title-refresh-ticks: 40
