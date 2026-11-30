@@ -66,11 +66,13 @@ public final class CWProtect extends JavaPlugin implements Listener, CommandExec
     private static final String SUBTITLE_TEXT = ChatColor.YELLOW + "без него вы не сможете зайти!";
 
     private final Set<UUID> awaitingAuthentication = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> currentlyProtected = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Integer> failedAttempts = new HashMap<>();
     private final List<String> acceptedPasswords = new ArrayList<>();
 
     private File attemptsFile;
     private BukkitTask titleTask;
+    private BukkitTask protectionAuditTask;
 
     @Override
     public void onEnable() {
@@ -98,7 +100,18 @@ public final class CWProtect extends JavaPlugin implements Listener, CommandExec
         long refreshTicks = Math.max(10L, getConfig().getLong("title-refresh-ticks", 40L));
         titleTask = Bukkit.getScheduler().runTaskTimer(this, this::refreshTitles, 0L, refreshTicks);
 
-        getLogger().info("CWprotect enabled. Operators and players with " + PROTECT_PERMISSION + " must authenticate on every join.");
+        // Permission plugins and console commands can grant OP/permissions while a player is online.
+        // Poll the effective state so those changes also trigger authentication.
+        auditProtectionStatus();
+        protectionAuditTask = Bukkit.getScheduler().runTaskTimer(
+                this,
+                this::auditProtectionStatus,
+                1L,
+                20L
+        );
+
+        getLogger().info("CWprotect enabled. OP status and " + PROTECT_PERMISSION
+                + " are checked on join and while players are online.");
     }
 
     @Override
@@ -107,7 +120,12 @@ public final class CWProtect extends JavaPlugin implements Listener, CommandExec
             titleTask.cancel();
             titleTask = null;
         }
+        if (protectionAuditTask != null) {
+            protectionAuditTask.cancel();
+            protectionAuditTask = null;
+        }
         awaitingAuthentication.clear();
+        currentlyProtected.clear();
     }
 
     private void loadPasswords() {
@@ -190,20 +208,46 @@ public final class CWProtect extends JavaPlugin implements Listener, CommandExec
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        UUID uuid = player.getUniqueId();
         if (!shouldProtect(player)) {
+            currentlyProtected.remove(uuid);
             return;
         }
 
-        UUID uuid = player.getUniqueId();
-        awaitingAuthentication.add(uuid);
-        player.sendTitle(gradient(TITLE_TEXT), SUBTITLE_TEXT, 5, 60, 10);
-        player.sendMessage(ChatColor.RED + "Для доступа к серверу введите пароль: /cwpass <пароль>");
+        currentlyProtected.add(uuid);
+        requireAuthentication(player);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         // Authentication is intentionally not persisted: every new connection requires a new password.
-        awaitingAuthentication.remove(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        awaitingAuthentication.remove(uuid);
+        currentlyProtected.remove(uuid);
+    }
+
+    private void requireAuthentication(Player player) {
+        UUID uuid = player.getUniqueId();
+        if (awaitingAuthentication.add(uuid)) {
+            player.sendTitle(gradient(TITLE_TEXT), SUBTITLE_TEXT, 5, 60, 10);
+            player.sendMessage(ChatColor.RED + "Для доступа введите пароль: /cwpass <пароль>");
+        }
+    }
+
+    private void auditProtectionStatus() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID uuid = player.getUniqueId();
+            if (shouldProtect(player)) {
+                if (currentlyProtected.add(uuid)) {
+                    requireAuthentication(player);
+                    getLogger().info("Newly protected player " + player.getName()
+                            + " must authenticate after receiving OP or " + PROTECT_PERMISSION + ".");
+                }
+            } else {
+                // Do not unlock an already challenged session if permissions are removed again.
+                currentlyProtected.remove(uuid);
+            }
+        }
     }
 
     private void refreshTitles() {
